@@ -8,16 +8,20 @@ import {
   type PlayerState,
   type ServerMessage,
   type Vec3,
+  WEAPONS,
+  isWeaponId,
 } from "@game/shared";
 
 // Minimal relay server. Clients report their own position (client-authoritative)
 // and the server broadcasts snapshots. Move movement + hit validation here later
 // to make it cheat-resistant.
 
-const DAMAGE = 25;
 const port = Number(process.env.PORT ?? SERVER_PORT);
 const wss = new WebSocketServer({ port });
 const players = new Map<WebSocket, PlayerState>();
+
+const isVec3 = (v: unknown): v is Vec3 =>
+  Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n));
 
 const randomSpawn = (): Vec3 => [(Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30];
 
@@ -38,6 +42,7 @@ wss.on("connection", (ws) => {
     health: PLAYER.maxHealth,
   };
   players.set(ws, state);
+  let lastShotAt = 0;
   send(ws, { t: "welcome", id: state.id });
   send(ws, { t: "respawn", id: state.id, pos: state.pos });
   console.log(`+ ${state.id} (${players.size} online)`);
@@ -53,13 +58,29 @@ wss.on("connection", (ws) => {
       state.pos = msg.pos;
       state.yaw = msg.yaw;
       state.pitch = msg.pitch;
-    } else if (msg.t === "shoot" && msg.hitId) {
+    } else if (msg.t === "shoot") {
+      if (!isWeaponId(msg.weapon) || !isVec3(msg.origin) || !isVec3(msg.end)) return;
+      const def = WEAPONS[msg.weapon];
+      // Fire-rate check, with slack for network jitter.
+      const now = performance.now();
+      if (now - lastShotAt < def.fireInterval * 1000 * 0.75) return;
+      lastShotAt = now;
+
+      // Let everyone else see the tracer and hear the shot.
+      const shot: ServerMessage = { t: "shot", id: state.id, weapon: def.id, origin: msg.origin, end: msg.end };
+      const data = JSON.stringify(shot);
+      for (const other of players.keys()) if (other !== ws && other.readyState === WebSocket.OPEN) other.send(data);
+
+      if (!msg.hitId || msg.hitId === state.id) return;
       const target = [...players.entries()].find(([, p]) => p.id === msg.hitId);
-      if (!target || target[1].id === state.id) return;
+      if (!target) return;
       const [targetWs, victim] = target;
-      victim.health -= DAMAGE;
-      broadcast({ t: "hit", shooter: state.id, target: victim.id, health: Math.max(0, victim.health) });
+      const headshot = msg.headshot === true;
+      const damage = Math.round(def.damage * (headshot ? def.headshotMultiplier : 1));
+      victim.health -= damage;
+      broadcast({ t: "hit", shooter: state.id, target: victim.id, health: Math.max(0, victim.health), damage, headshot });
       if (victim.health <= 0) {
+        broadcast({ t: "kill", killer: state.id, victim: victim.id, weapon: def.id, headshot });
         victim.health = PLAYER.maxHealth;
         victim.pos = randomSpawn();
         send(targetWs, { t: "respawn", id: victim.id, pos: victim.pos });

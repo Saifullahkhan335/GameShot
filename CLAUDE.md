@@ -22,8 +22,17 @@ An original, fast-paced multiplayer first-person shooter that runs in the browse
 - Remote players are interpolated toward the latest snapshot.
 - Collision is AABB vs. axis-aligned boxes in `client/src/game/world.ts`.
 
+## Weapons
+- Stats live in `shared/src/weapons.ts` (`WEAPONS`); the server takes damage and fire rate from there.
+- `client/src/game/weapons.ts`: ammo, reload, switching, ADS, spread/bloom, recoil (kicks the real view, then settles back).
+- `viewmodel.ts`: the held gun, drawn in its own scene after the world (depth cleared). Box placeholder models;
+  `hip`/`ads` positions per weapon (ADS puts the front sight tip on screen centre).
+- `effects.ts` tracers/bullet holes/puffs, `audio.ts` procedural Web Audio sounds, `hud.ts` DOM HUD,
+  `targets.ts` local practice dummies + headshot zone (top 0.32 m of the capsule).
+- In dev builds `window.__game` exposes player/weapons/input/net/camera for debugging and browser tests.
+
 ## Roadmap (rough order)
-1. Weapons module (fire rate, recoil, ammo/reload, ADS), viewmodel, hit markers, sound.
+1. Real gun models + recorded sounds; per-weapon spray patterns.
 2. Server-authoritative movement with client prediction + reconciliation; server-side lag-compensated hit checks.
 3. Rooms/matchmaking, kill feed, scoreboard, match timer.
 4. Real map (glTF in `client/public/`), better collision (e.g. BVH via three-mesh-bvh).

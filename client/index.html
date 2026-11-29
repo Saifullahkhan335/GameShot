@@ -3,20 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='none' stroke='%23ffb347' stroke-width='2'/><circle cx='8' cy='8' r='1.5' fill='%23ffb347'/></svg>" />
     <title>Browser FPS</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="game"></canvas>
     <div id="hud">
-      <div id="crosshair"></div>
-      <div id="health">100</div>
+      <div id="damage"></div>
+      <div id="scope"><div class="reticle"></div></div>
+      <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+      <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+      <div id="reload"><div class="bar"></div><span>Reloading</span></div>
+      <div id="killfeed"></div>
       <div id="status">offline</div>
+      <div id="health"><span class="label">HP</span><span id="health-value">100</span></div>
+      <div id="weapon">
+        <div id="slots"></div>
+        <div id="ammo"><span id="mag">30</span><span id="mag-size">/ 30</span></div>
+      </div>
     </div>
     <div id="overlay">
       <h1>Browser FPS</h1>
       <p>Click to play</p>
-      <p class="keys">WASD move · Space jump · Mouse aim · Click shoot · Esc release</p>
+      <p class="keys">
+        WASD move · Space jump · Mouse aim · Left click shoot · Right click aim down sights<br />
+        R reload · 1/2/3 or wheel switch weapon · Q last weapon · Esc release
+      </p>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

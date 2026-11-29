@@ -1,18 +1,81 @@
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #0d1117; color: #e6edf3;
+:root { --hud: #f2f5f8; --accent: #ffb347; --danger: #ff4d4d; --shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
+html, body { height: 100%; overflow: hidden; background: #0d1117; color: var(--hud);
   font-family: ui-sans-serif, system-ui, sans-serif; user-select: none; }
 #game { display: block; width: 100vw; height: 100vh; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
-#crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px;
-  margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
-#crosshair.hit { background: #ff4d4d; }
-#health { position: absolute; left: 24px; bottom: 20px; font-size: 32px; font-weight: 700;
-  font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
+
+/* Dynamic crosshair: --gap (px) is set from the weapon's current spread */
+#crosshair { --gap: 8px; position: absolute; left: 50%; top: 50%; transition: opacity 80ms; }
+#crosshair i { position: absolute; background: var(--hud); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6); }
+#crosshair .t, #crosshair .b { width: 2px; height: 8px; left: -1px; }
+#crosshair .l, #crosshair .r { width: 8px; height: 2px; top: -1px; }
+#crosshair .t { top: calc(-8px - var(--gap)); }
+#crosshair .b { top: var(--gap); }
+#crosshair .l { left: calc(-8px - var(--gap)); }
+#crosshair .r { left: var(--gap); }
+#crosshair.hidden { opacity: 0; }
+
+#hitmarker { position: absolute; left: 50%; top: 50%; opacity: 0; }
+#hitmarker i { position: absolute; width: 2px; height: 9px; left: -1px; top: -4.5px; background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); }
+#hitmarker i:nth-child(1) { transform: rotate(45deg) translateY(-10px); }
+#hitmarker i:nth-child(2) { transform: rotate(135deg) translateY(-10px); }
+#hitmarker i:nth-child(3) { transform: rotate(225deg) translateY(-10px); }
+#hitmarker i:nth-child(4) { transform: rotate(315deg) translateY(-10px); }
+#hitmarker.show { animation: hitmarker 220ms ease-out; }
+#hitmarker.head i { background: var(--danger); }
+@keyframes hitmarker { from { opacity: 1; scale: 1.3; } to { opacity: 0; scale: 1; } }
+
+#scope { position: absolute; inset: 0; opacity: 0; transition: opacity 60ms;
+  background: radial-gradient(circle at center, transparent 0 34vmin, #000 34.3vmin); }
+#scope.show { opacity: 1; }
+#scope .reticle { position: absolute; left: 50%; top: 50%; width: 68vmin; height: 68vmin;
+  translate: -50% -50%; border-radius: 50%;
+  background:
+    linear-gradient(#000, #000) center / 100% 1px no-repeat,
+    linear-gradient(#000, #000) center / 1px 100% no-repeat; }
+
+#damage { position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(200 0 0 / 0.55)); }
+#damage.show { animation: damage 400ms ease-out; }
+@keyframes damage { from { opacity: 1; } to { opacity: 0; } }
+
+#reload { position: absolute; left: 50%; top: calc(50% + 48px); translate: -50% 0; width: 120px;
+  text-align: center; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+  text-shadow: var(--shadow); opacity: 0; }
+#reload.show { opacity: 1; }
+#reload .bar { height: 3px; margin-bottom: 4px; background: rgb(255 255 255 / 0.25); }
+#reload .bar::after { content: ""; display: block; height: 100%; width: calc(var(--p, 0) * 100%);
+  background: var(--hud); }
+
+#health { position: absolute; left: 24px; bottom: 20px; display: flex; align-items: baseline; gap: 8px;
+  text-shadow: var(--shadow); }
+#health .label { font-size: 13px; opacity: 0.7; }
+#health-value { font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#health.low #health-value { color: var(--danger); }
+
+#weapon { position: absolute; right: 24px; bottom: 20px; text-align: right; text-shadow: var(--shadow); }
+#slots { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 6px; font-size: 12px; }
+#slots span { padding: 3px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.35); opacity: 0.6; }
+#slots span.active { opacity: 1; background: rgb(0 0 0 / 0.6); box-shadow: inset 0 -2px var(--accent); }
+#slots b { margin-right: 5px; opacity: 0.6; }
+#ammo { font-variant-numeric: tabular-nums; }
+#mag { font-size: 36px; font-weight: 700; }
+#mag.low { color: var(--danger); }
+#mag-size { margin-left: 6px; font-size: 16px; opacity: 0.7; }
+
+#killfeed { position: absolute; right: 24px; top: 40px; display: grid; gap: 4px; justify-items: end;
+  font-size: 13px; }
+#killfeed div { padding: 4px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.45); }
+#killfeed .you { color: var(--accent); }
+#killfeed .head { color: var(--danger); font-weight: 700; }
+
 #status { position: absolute; right: 24px; top: 16px; font-size: 13px; opacity: 0.7; }
 
 #overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px;
   text-align: center; background: rgb(0 0 0 / 0.55); cursor: pointer; }
 #overlay.hidden { display: none; }
 #overlay h1 { font-size: 48px; letter-spacing: -0.02em; }
-#overlay .keys { font-size: 14px; opacity: 0.7; }
+#overlay .keys { font-size: 14px; line-height: 1.7; opacity: 0.75; }

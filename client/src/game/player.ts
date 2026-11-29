@@ -9,30 +9,43 @@ const EYE = PLAYER.height - 0.1;
 const box = new THREE.Box3();
 
 export class Player {
-  position = new THREE.Vector3(0, 0, 10);
+  position = new THREE.Vector3(0, 0, -6); // facing the practice targets
   velocity = new THREE.Vector3();
   yaw = 0;
   pitch = 0;
   onGround = false;
+  /** Mouse movement applied this frame, in radians (used for weapon sway). */
+  lookDelta = { x: 0, y: 0 };
 
   constructor(
     private camera: THREE.PerspectiveCamera,
     private colliders: THREE.Box3[],
   ) {}
 
-  update(dt: number, input: Input) {
+  /** Horizontal speed as a fraction of walk speed (0..1). */
+  get moveFraction() {
+    return Math.min(1, Math.hypot(this.velocity.x, this.velocity.z) / PLAYER.walkSpeed);
+  }
+
+  /**
+   * @param speedMul movement speed multiplier (e.g. slower while aiming)
+   * @param sensMul look sensitivity multiplier (e.g. lower while zoomed)
+   */
+  update(dt: number, input: Input, speedMul = 1, sensMul = 1) {
     const look = input.consumeMouse();
-    const sens = 0.0022;
-    this.yaw -= look.x * sens;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - look.y * sens, -1.55, 1.55);
+    const sens = 0.0022 * sensMul;
+    this.lookDelta.x = look.x * sens;
+    this.lookDelta.y = look.y * sens;
+    this.yaw -= this.lookDelta.x;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - this.lookDelta.y, -1.55, 1.55);
 
     // Horizontal movement relative to where we're facing
     const fwd = (input.key("KeyW") ? 1 : 0) - (input.key("KeyS") ? 1 : 0);
     const side = (input.key("KeyD") ? 1 : 0) - (input.key("KeyA") ? 1 : 0);
     const dir = new THREE.Vector3(side, 0, -fwd);
     if (dir.lengthSq() > 0) dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
-    this.velocity.x = dir.x * PLAYER.walkSpeed;
-    this.velocity.z = dir.z * PLAYER.walkSpeed;
+    this.velocity.x = dir.x * PLAYER.walkSpeed * speedMul;
+    this.velocity.z = dir.z * PLAYER.walkSpeed * speedMul;
 
     if (this.onGround && input.key("Space")) {
       this.velocity.y = PLAYER.jumpSpeed;
@@ -51,8 +64,14 @@ export class Player {
       this.onGround = true;
     }
 
+    this.syncCamera();
+  }
+
+  /** Point the camera from the eyes. Call again after changing yaw/pitch (e.g. recoil). */
+  syncCamera() {
     this.camera.position.set(this.position.x, this.position.y + EYE, this.position.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+    this.camera.updateMatrixWorld();
   }
 
   setPosition(x: number, y: number, z: number) {

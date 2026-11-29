@@ -25,11 +25,24 @@ export interface PlayerState {
 // Client -> server
 export type ClientMessage =
   | { t: "input"; pos: Vec3; yaw: number; pitch: number }
-  | { t: "shoot"; origin: Vec3; dir: Vec3; hitId: string | null };
+  | {
+      t: "shoot";
+      weapon: WeaponId;
+      origin: Vec3;
+      /** Where the bullet stopped (hit point, or max range). */
+      end: Vec3;
+      hitId: string | null;
+      headshot: boolean;
+    };
 
 // Server -> client
 export type ServerMessage =
   | { t: "welcome"; id: string }
   | { t: "snapshot"; players: PlayerState[] }
-  | { t: "hit"; shooter: string; target: string; health: number }
+  | { t: "hit"; shooter: string; target: string; health: number; damage: number; headshot: boolean }
+  | { t: "shot"; id: string; weapon: WeaponId; origin: Vec3; end: Vec3 }
+  | { t: "kill"; killer: string; victim: string; weapon: WeaponId; headshot: boolean }
   | { t: "respawn"; id: string; pos: Vec3 };
+
+export * from "./weapons";
+import type { WeaponId } from "./weapons";
