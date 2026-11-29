@@ -29,7 +29,7 @@ export const BOT = {
   burst: [3, 5],
   burstPause: [0.7, 1.4],
   /** Chance a shot hits at point-blank; falls off with distance and if you're moving. */
-  accuracy: 0.55,
+  accuracy: 0.42,
   /** Preferred fighting distance (m). */
   engageRange: [9, 22],
   respawnDelay: 3,

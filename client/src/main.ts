@@ -122,7 +122,12 @@ const net = new Network(
         // Someone else fired: tracer + sound with distance falloff and stereo pan
         const from = tmpA.set(...msg.origin);
         from.y -= 0.15;
-        effects.tracer(from, tmpB.set(...msg.end), 0xffb070);
+        // Shots aimed at us end at our chest, i.e. at the camera: stop the tracer short
+        // so it doesn't smear across the whole screen.
+        const to = tmpB.set(...msg.end);
+        const toCam = to.distanceTo(camera.position);
+        if (toCam < 2.5) to.lerp(from, Math.min(1, (2.5 - toCam) / Math.max(0.01, from.distanceTo(to))));
+        effects.tracer(from, to, 0xffb070);
         const dist = camera.position.distanceTo(from);
         const local = from.clone().applyMatrix4(camera.matrixWorldInverse);
         const pan = local.x / Math.max(1, Math.hypot(local.x, local.z));

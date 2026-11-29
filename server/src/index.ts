@@ -43,6 +43,15 @@ function broadcast(msg: ServerMessage, except?: WebSocket) {
   const data = JSON.stringify(msg);
   for (const ws of humans.keys()) if (ws !== except && ws.readyState === WebSocket.OPEN) ws.send(data);
 }
+/** A spawn spot at least 15 m from every living bot (best effort). */
+function safeSpawn(): Vec3 {
+  let spot = randomOpenSpot();
+  for (let i = 0; i < 30; i++) {
+    if (bots.alive.every((b) => Math.hypot(b.pos[0] - spot[0], b.pos[2] - spot[2]) > 15)) break;
+    spot = randomOpenSpot();
+  }
+  return spot;
+}
 const findHuman = (id: string) => [...humans.values()].find((h) => h.state.id === id);
 
 function damage(attacker: PlayerState, victimId: string, amount: number, weapon: WeaponId, headshot: boolean) {
@@ -70,7 +79,7 @@ function damage(attacker: PlayerState, victimId: string, amount: number, weapon:
     bot.die(nowSec());
   } else if (human) {
     victim.health = PLAYER.maxHealth;
-    victim.pos = randomOpenSpot();
+    victim.pos = safeSpawn();
     human.prevPos = [...victim.pos];
     send(human.ws, { t: "respawn", id: victim.id, pos: victim.pos });
   }
@@ -90,7 +99,7 @@ wss.on("connection", (ws) => {
     id,
     name: `Player ${id.slice(0, 4)}`,
     bot: false,
-    pos: randomOpenSpot(),
+    pos: safeSpawn(),
     yaw: 0,
     pitch: 0,
     health: PLAYER.maxHealth,
