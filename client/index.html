@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Browser FPS</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="crosshair"></div>
+      <div id="health">100</div>
+      <div id="status">offline</div>
+    </div>
+    <div id="overlay">
+      <h1>Browser FPS</h1>
+      <p>Click to play</p>
+      <p class="keys">WASD move · Space jump · Mouse aim · Click shoot · Esc release</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
