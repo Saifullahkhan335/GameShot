@@ -112,6 +112,24 @@ export class Sfx {
     osc.stop(t + 0.2);
   }
 
+  /** You got a kill: two rising tones. */
+  kill() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    [880, 1320].forEach((freq, i) => {
+      const t = ctx.currentTime + i * 0.07;
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.22, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(env).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+  }
+
   /** You got hit. */
   hurt() {
     const ctx = this.ctx;

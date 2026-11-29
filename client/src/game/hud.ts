@@ -73,11 +73,20 @@ export class Hud {
     this.status.textContent = text;
   }
 
-  kill(killer: string, victim: string, weapon: WeaponId, headshot: boolean, selfId: string | null) {
+  kill(
+    k: { killer: string; victim: string; killerName: string; victimName: string; weapon: WeaponId; headshot: boolean },
+    selfId: string | null,
+  ) {
     const row = document.createElement("div");
-    const name = (id: string) => (id === selfId ? `<span class="you">You</span>` : id);
-    const tag = headshot ? ` <span class="head">HEADSHOT</span>` : "";
-    row.innerHTML = `${name(killer)} [${WEAPONS[weapon].name}] ${name(victim)}${tag}`;
+    const name = (id: string, label: string) => {
+      if (id === selfId) return `<span class="you">You</span>`;
+      const span = document.createElement("span");
+      span.className = id.startsWith("bot-") ? "bot" : "";
+      span.textContent = label; // names are server-provided; never inject as HTML
+      return span.outerHTML;
+    };
+    const tag = k.headshot ? ` <span class="head">HEADSHOT</span>` : "";
+    row.innerHTML = `${name(k.killer, k.killerName)} [${WEAPONS[k.weapon].name}] ${name(k.victim, k.victimName)}${tag}`;
     this.killfeed.prepend(row);
     while (this.killfeed.children.length > 5) this.killfeed.lastElementChild!.remove();
     setTimeout(() => row.remove(), 6000);

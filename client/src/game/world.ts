@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { MAP_BLOCKS } from "@game/shared";
 
-// Placeholder arena: a floor, boundary walls and some cover blocks.
+// Builds the arena from the shared map layout (`shared/src/map.ts`).
 // Colliders are axis-aligned boxes, which the player controller uses for collision.
 
 export interface World {
@@ -8,6 +9,8 @@ export interface World {
   colliders: THREE.Box3[];
   solids: THREE.Object3D[]; // meshes bullets can hit
 }
+
+const COLORS = { wall: 0x5c6370, cover: 0xb08a5a };
 
 export function createWorld(): World {
   const scene = new THREE.Scene();
@@ -34,32 +37,18 @@ export function createWorld(): World {
   scene.add(floor);
   solids.push(floor);
 
-  const addBlock = (x: number, z: number, w: number, h: number, d: number, color = 0x8a8f98) => {
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({ color }),
-    );
-    mesh.position.set(x, h / 2, z);
+  const materials = {
+    wall: new THREE.MeshStandardMaterial({ color: COLORS.wall }),
+    cover: new THREE.MeshStandardMaterial({ color: COLORS.cover }),
+  };
+  for (const b of MAP_BLOCKS) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), materials[b.kind]);
+    mesh.position.set(b.x, b.h / 2, b.z);
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     solids.push(mesh);
     colliders.push(new THREE.Box3().setFromObject(mesh));
-  };
-
-  // Boundary walls
-  const S = 40;
-  addBlock(0, -S, 80, 6, 1, 0x5c6370);
-  addBlock(0, S, 80, 6, 1, 0x5c6370);
-  addBlock(-S, 0, 1, 6, 80, 0x5c6370);
-  addBlock(S, 0, 1, 6, 80, 0x5c6370);
-
-  // Cover
-  const cover: [number, number, number, number, number][] = [
-    [0, 0, 6, 3, 6], [-12, -10, 2, 2, 8], [12, 10, 2, 2, 8], [-12, 12, 8, 1.2, 2],
-    [12, -12, 8, 1.2, 2], [20, 0, 3, 4, 3], [-20, 0, 3, 4, 3], [0, 22, 10, 2.5, 2],
-    [0, -22, 10, 2.5, 2], [-26, -26, 4, 1, 4], [26, 26, 4, 1, 4],
-  ];
-  for (const [x, z, w, h, d] of cover) addBlock(x, z, w, h, d, 0xb08a5a);
+  }
 
   return { scene, colliders, solids };
 }

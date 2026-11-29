@@ -31,6 +31,14 @@ An original, fast-paced multiplayer first-person shooter that runs in the browse
   `targets.ts` local practice dummies + headshot zone (top 0.32 m of the capsule).
 - In dev builds `window.__game` exposes player/weapons/input/net/camera for debugging and browser tests.
 
+## Bots (enemies)
+- Server-side AI in `server/src/bots.ts`; tuning in `BOT` (`shared/src/index.ts`). `BOTS=0 pnpm dev` disables them.
+- Uses the shared map (`shared/src/map.ts`: `MAP_BLOCKS`, `segmentHit` for line of sight, `resolveCircle` for collision).
+  The client builds the arena from the same data, so edit the map there only.
+- Behaviour: wander → spot a visible human (view cone, or anyone who shot it) → after a reaction delay, strafe at
+  `engageRange` and fire bursts whose hit chance drops with distance and target movement. Respawn after 3 s, away from humans.
+- Bots appear in snapshots with `bot: true` (red capsules); the client hits them like players (`hitId`).
+
 ## Roadmap (rough order)
 1. Real gun models + recorded sounds; per-weapon spray patterns.
 2. Server-authoritative movement with client prediction + reconciliation; server-side lag-compensated hit checks.

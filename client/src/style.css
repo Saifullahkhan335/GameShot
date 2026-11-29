@@ -70,6 +70,7 @@ html, body { height: 100%; overflow: hidden; background: #0d1117; color: var(--h
   font-size: 13px; }
 #killfeed div { padding: 4px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.45); }
 #killfeed .you { color: var(--accent); }
+#killfeed .bot { color: #ff8a80; }
 #killfeed .head { color: var(--danger); font-weight: 700; }
 
 #status { position: absolute; right: 24px; top: 16px; font-size: 13px; opacity: 0.7; }

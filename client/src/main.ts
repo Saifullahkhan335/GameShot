@@ -60,12 +60,14 @@ function fire(def: WeaponDef, dir: THREE.Vector3) {
     const obj = hit.object;
     const isPlayer = typeof obj.userData.playerId === "string";
     if (isPlayer || obj.userData.dummy) {
-      headshot = isHeadshot(hit.point.y, obj.position.y);
+      headshot = isHeadshot(hit.point.y, obj.getWorldPosition(tmpB).y);
       hud.hit(headshot);
       sfx.hitmarker(headshot);
       effects.blood(hit.point);
-      if (isPlayer) hitId = obj.userData.playerId as string;
-      else targets.hit(obj);
+      if (isPlayer) {
+        hitId = obj.userData.playerId as string;
+        remotes.flash(hitId);
+      } else targets.hit(obj);
     } else if (hit.face) {
       normal.copy(hit.face.normal).transformDirection(obj.matrixWorld);
       effects.impact(hit.point, normal);
@@ -128,7 +130,8 @@ const net = new Network(
         break;
       }
       case "kill":
-        hud.kill(msg.killer, msg.victim, msg.weapon, msg.headshot, net.id);
+        hud.kill(msg, net.id);
+        if (msg.killer === net.id) sfx.kill();
         break;
     }
   },
@@ -136,7 +139,7 @@ const net = new Network(
 );
 
 // Dev-only handle for debugging in the console and automated tests.
-if (import.meta.env.DEV) Object.assign(window, { __game: { player, weapons, input, net, camera } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { player, weapons, input, net, camera, remotes } });
 
 // --- Loop -----------------------------------------------------------------
 
@@ -169,7 +172,7 @@ renderer.setAnimationLoop(() => {
   player.update(dt, input, weapons.speedMultiplier, sensMul);
   weapons.update(dt, input, player);
   viewmodel.update(dt, weapons, player);
-  remotes.update(dt);
+  remotes.update(dt, camera);
   targets.update(dt);
   effects.update(dt);
 

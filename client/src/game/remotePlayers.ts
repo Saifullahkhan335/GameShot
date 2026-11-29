@@ -1,23 +1,38 @@
 import * as THREE from "three";
 import { PLAYER, type PlayerState } from "@game/shared";
 
-// Renders other players as capsules, smoothing between server snapshots.
+// Renders other players and bots as capsules, smoothing between server snapshots.
+// Each has a visor (shows which way it faces) and a health bar once it's damaged.
 
 interface Remote {
-  mesh: THREE.Mesh;
+  group: THREE.Group;
+  body: THREE.Mesh;
+  bar: THREE.Group;
+  barFill: THREE.Mesh;
   target: THREE.Vector3;
   yaw: number;
+  health: number;
+  flash: number;
 }
+
+const BAR_W = 0.8;
 
 export class RemotePlayers {
   private remotes = new Map<string, Remote>();
-  private geometry = new THREE.CapsuleGeometry(PLAYER.radius, PLAYER.height - PLAYER.radius * 2);
-  private material = new THREE.MeshStandardMaterial({ color: 0xd9534f });
+  private bodyGeo = new THREE.CapsuleGeometry(PLAYER.radius, PLAYER.height - PLAYER.radius * 2);
+  private visorGeo = new THREE.BoxGeometry(0.5, 0.14, 0.2);
+  private barBgGeo = new THREE.PlaneGeometry(BAR_W + 0.04, 0.12);
+  private barGeo = new THREE.PlaneGeometry(BAR_W, 0.08).translate(BAR_W / 2, 0, 0);
+  private playerMat = new THREE.MeshStandardMaterial({ color: 0x3d7dd9 });
+  private botMat = new THREE.MeshStandardMaterial({ color: 0xc9453b });
+  private visorMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, emissive: 0x58e1ff, emissiveIntensity: 0.6 });
+  private barBgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
 
   constructor(private scene: THREE.Scene) {}
 
+  /** Meshes bullets can hit (the bodies carry `userData.playerId`). */
   get meshes() {
-    return [...this.remotes.values()].map((r) => r.mesh);
+    return [...this.remotes.values()].map((r) => r.body);
   }
 
   applySnapshot(players: PlayerState[], selfId: string | null) {
@@ -27,29 +42,78 @@ export class RemotePlayers {
       seen.add(p.id);
       let r = this.remotes.get(p.id);
       if (!r) {
-        const mesh = new THREE.Mesh(this.geometry, this.material);
-        mesh.castShadow = true;
-        mesh.userData.playerId = p.id;
-        mesh.position.set(...p.pos);
-        this.scene.add(mesh);
-        r = { mesh, target: new THREE.Vector3(), yaw: 0 };
+        r = this.create(p);
         this.remotes.set(p.id, r);
       }
-      r.target.set(p.pos[0], p.pos[1] + PLAYER.height / 2, p.pos[2]);
+      r.target.set(p.pos[0], p.pos[1], p.pos[2]);
       r.yaw = p.yaw;
+      r.health = p.health;
     }
     for (const [id, r] of this.remotes) {
       if (seen.has(id)) continue;
-      this.scene.remove(r.mesh);
+      this.scene.remove(r.group);
+      (r.body.material as THREE.Material).dispose();
+      (r.barFill.material as THREE.Material).dispose();
       this.remotes.delete(id);
     }
   }
 
-  update(dt: number) {
+  /** Brief white flash when we hit someone. */
+  flash(id: string) {
+    const r = this.remotes.get(id);
+    if (r) r.flash = 1;
+  }
+
+  update(dt: number, camera: THREE.Camera) {
     const k = 1 - Math.exp(-15 * dt);
     for (const r of this.remotes.values()) {
-      r.mesh.position.lerp(r.target, k);
-      r.mesh.rotation.y = r.yaw;
+      r.group.position.lerp(r.target, k);
+      r.body.rotation.y = r.yaw;
+
+      const frac = Math.max(0, r.health / PLAYER.maxHealth);
+      r.bar.visible = frac < 1;
+      if (r.bar.visible) {
+        r.bar.quaternion.copy(camera.quaternion); // always face the camera
+        r.barFill.scale.x = Math.max(0.001, frac);
+        (r.barFill.material as THREE.MeshBasicMaterial).color.setHSL(frac * 0.33, 0.85, 0.5);
+      }
+
+      r.flash = Math.max(0, r.flash - dt * 8);
+      (r.body.material as THREE.MeshStandardMaterial).emissiveIntensity = r.flash;
     }
+  }
+
+  private create(p: PlayerState): Remote {
+    const group = new THREE.Group();
+    group.position.set(...p.pos);
+
+    // Each body gets its own material copy so hit flashes are per-player
+    const body = new THREE.Mesh(this.bodyGeo, (p.bot ? this.botMat : this.playerMat).clone());
+    (body.material as THREE.MeshStandardMaterial).emissive.set(0xffffff);
+    (body.material as THREE.MeshStandardMaterial).emissiveIntensity = 0;
+    body.position.y = PLAYER.height / 2;
+    body.castShadow = true;
+    body.userData.playerId = p.id;
+    const visor = new THREE.Mesh(this.visorGeo, this.visorMat);
+    visor.position.set(0, PLAYER.height / 2 - 0.25, -PLAYER.radius + 0.06);
+    visor.raycast = () => {}; // bullets go through to the body
+    body.add(visor);
+    group.add(body);
+
+    const bar = new THREE.Group();
+    bar.position.y = PLAYER.height + 0.35;
+    const bg = new THREE.Mesh(this.barBgGeo, this.barBgMat);
+    const barFill = new THREE.Mesh(
+      this.barGeo,
+      new THREE.MeshBasicMaterial({ color: 0x4cd964, depthWrite: false, transparent: true }),
+    );
+    barFill.position.set(-BAR_W / 2, 0, 0.001);
+    bg.raycast = barFill.raycast = () => {};
+    bar.add(bg, barFill);
+    bar.visible = false;
+    group.add(bar);
+
+    this.scene.add(group);
+    return { group, body, bar, barFill, target: new THREE.Vector3(...p.pos), yaw: p.yaw, health: p.health, flash: 0 };
   }
 }
