@@ -31,6 +31,15 @@ An original, fast-paced multiplayer first-person shooter that runs in the browse
   `targets.ts` local practice dummies + headshot zone (top 0.32 m of the capsule).
 - In dev builds `window.__game` exposes player/weapons/input/net/camera for debugging and browser tests.
 
+## Map ("Compound", `shared/src/map.ts`)
+- 96×96 m, built from axis-aligned boxes with builder helpers: `building()` (walls with `door()`/`window_()`
+  openings, optional roof), `slab()` (floor with a stair hole), `stairsEast()`, `crate()`, `barrier()`, `container()`.
+- Areas: central warehouse, west hall (long covered corridor), two-storey office NE (stairs inside along its
+  north wall), two houses SE, ruins SW, shooting range NW (practice dummies + offline spawn), containers.
+- The player steps up anything ≤ 0.45 m (`STEP_HEIGHT` in `player.ts`), which is how stairs work.
+- Bots path-find on a 1 m ground-level nav grid (A* + string-pulling, `findPath`). They don't go upstairs, but
+  shoot through windows. Only the largest connected area is walkable, so sealed pockets never get spawns.
+
 ## Bots (enemies)
 - Server-side AI in `server/src/bots.ts`; tuning in `BOT` (`shared/src/index.ts`). `BOTS=0 pnpm dev` disables them.
 - Uses the shared map (`shared/src/map.ts`: `MAP_BLOCKS`, `segmentHit` for line of sight, `resolveCircle` for collision).

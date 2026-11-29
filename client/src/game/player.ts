@@ -1,15 +1,16 @@
 import * as THREE from "three";
-import { PLAYER } from "@game/shared";
+import { OFFLINE_SPAWN, PLAYER } from "@game/shared";
 import type { Input } from "./input";
 
 // First-person controller: mouse look, WASD, jump, gravity, AABB collision.
 // `position` is the player's feet; the camera sits at eye height.
 
 const EYE = PLAYER.height - 0.1;
+const STEP_HEIGHT = 0.45;
 const box = new THREE.Box3();
 
 export class Player {
-  position = new THREE.Vector3(0, 0, -6); // facing the practice targets
+  position = new THREE.Vector3(...OFFLINE_SPAWN); // in the shooting range, facing the targets
   velocity = new THREE.Vector3();
   yaw = 0;
   pitch = 0;
@@ -79,6 +80,26 @@ export class Player {
     this.velocity.set(0, 0, 0);
   }
 
+  /** Walking into something low (a stair, a kerb)? Step up onto it instead of stopping. */
+  private tryStepUp(c: THREE.Box3) {
+    const p = this.position;
+    const rise = c.max.y - p.y;
+    if (!this.onGround || rise <= 0 || rise > STEP_HEIGHT) return false;
+    const r = PLAYER.radius;
+    const oldY = p.y;
+    p.y = c.max.y + 1e-3;
+    box.min.set(p.x - r, p.y, p.z - r);
+    box.max.set(p.x + r, p.y + PLAYER.height, p.z + r);
+    if (this.colliders.some((o) => box.intersectsBox(o))) {
+      p.y = oldY;
+      box.min.y = oldY;
+      box.max.y = oldY + PLAYER.height;
+      return false;
+    }
+    this.velocity.y = Math.max(0, this.velocity.y);
+    return true;
+  }
+
   private moveAxis(axis: "x" | "y" | "z", amount: number) {
     if (amount === 0) return;
     this.position[axis] += amount;
@@ -88,6 +109,7 @@ export class Player {
     box.max.set(p.x + r, p.y + PLAYER.height, p.z + r);
     for (const c of this.colliders) {
       if (!box.intersectsBox(c)) continue;
+      if (axis !== "y" && this.tryStepUp(c)) continue;
       if (amount > 0) {
         p[axis] = axis === "y" ? c.min.y - PLAYER.height : c.min[axis] - r;
       } else {

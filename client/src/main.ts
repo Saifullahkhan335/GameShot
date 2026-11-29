@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Vec3, WeaponDef } from "@game/shared";
+import { PRACTICE_TARGETS, type Vec3, type WeaponDef } from "@game/shared";
 import { createWorld } from "./game/world";
 import { Input } from "./game/input";
 import { Player } from "./game/player";
@@ -26,7 +26,7 @@ const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 500);
 const world = createWorld();
 const player = new Player(camera, world.colliders);
 const remotes = new RemotePlayers(world.scene);
-const targets = new Targets(world.scene, [[-6, -14], [-3, -14], [0, -14], [3, -14], [6, -14], [-30, 30], [30, -30]]);
+const targets = new Targets(world.scene, PRACTICE_TARGETS);
 const viewmodel = new Viewmodel();
 const effects = new Effects(world.scene);
 const sfx = new Sfx();
@@ -144,7 +144,7 @@ const net = new Network(
 );
 
 // Dev-only handle for debugging in the console and automated tests.
-if (import.meta.env.DEV) Object.assign(window, { __game: { player, weapons, input, net, camera, remotes } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { player, weapons, input, net, camera, remotes, scene: world.scene } });
 
 // --- Loop -----------------------------------------------------------------
 

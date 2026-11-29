@@ -3,7 +3,9 @@ import {
   BOT,
   BOT_NAMES,
   PLAYER,
+  findPath,
   randomOpenSpot,
+  walkableLine,
   resolveCircle,
   segmentHit,
   type PlayerState,
@@ -47,6 +49,9 @@ class Bot {
   private provokedBy: string | null = null;
 
   private wanderTo: Vec3 = randomOpenSpot();
+  private path: Vec3[] = [];
+  private pathGoal: Vec3 | null = null;
+  private repathAt = 0;
   private strafeDir = 1;
   private strafeUntil = 0;
   private stuckFor = 0;
@@ -133,26 +138,28 @@ class Bot {
       me.pitch = Math.atan2(visible.pos[1] - me.pos[1], d);
 
       const [near, far] = BOT.engageRange;
-      const approach = d > far ? 1 : d < near ? -1 : 0;
       if (now >= this.strafeUntil) {
         this.strafeDir = Math.random() < 0.5 ? -1 : 1;
         this.strafeUntil = now + rand(0.7, 1.8);
       }
-      // forward/back toward the preferred range, plus side-to-side strafing
-      mx = fx * approach + -fz * this.strafeDir * 0.9;
-      mz = fz * approach + fx * this.strafeDir * 0.9;
+      // Forward/back toward the preferred range (closing in follows a path, so low cover
+      // between us doesn't stop us), plus side-to-side strafing.
+      let ax = 0;
+      let az = 0;
+      if (d > far) [ax, az] = this.steer(visible.pos, now) ?? [fx, fz];
+      else if (d < near) [ax, az] = [-fx, -fz];
+      mx = ax + -fz * this.strafeDir * 0.9;
+      mz = az + fx * this.strafeDir * 0.9;
       speed *= 0.8;
     } else {
       const goal = this.lastSeen ?? this.wanderTo;
-      const dx = goal[0] - me.pos[0];
-      const dz = goal[2] - me.pos[2];
-      const d = Math.hypot(dx, dz);
-      if (d < 1.5) {
+      const dir = dist2d(me.pos, goal) < 1.5 ? null : this.steer(goal, now);
+      if (!dir) {
         if (this.lastSeen) this.lastSeen = null;
         else this.wanderTo = randomOpenSpot();
+        this.clearPath();
       } else {
-        mx = dx / d;
-        mz = dz / d;
+        [mx, mz] = dir;
         // turn smoothly toward where we're walking
         const want = yawTo(mx, mz);
         me.yaw += Math.max(-6 * dt, Math.min(6 * dt, angleDiff(want, me.yaw)));
@@ -178,6 +185,7 @@ class Bot {
         this.strafeDir *= -1;
         this.lastSeen = null;
         this.wanderTo = randomOpenSpot();
+        this.clearPath();
       }
     }
 
@@ -192,6 +200,29 @@ class Bot {
     } else if (!visible) {
       this.burstLeft = 0;
     }
+  }
+
+  /** Direction (unit x, z) toward the next waypoint on a path to `goal`, or null if there's no way / we've arrived. */
+  private steer(goal: Vec3, now: number): [number, number] | null {
+    const me = this.state.pos;
+    if (!this.pathGoal || dist2d(goal, this.pathGoal) > 1.5 || now >= this.repathAt) {
+      this.path = findPath(me, goal) ?? [];
+      this.pathGoal = [...goal];
+      this.repathAt = now + 2;
+    }
+    while (this.path.length && dist2d(me, this.path[0]!) < 0.6) this.path.shift();
+    if (this.path.length > 1 && walkableLine(me, this.path[1]!)) this.path.shift();
+    const next = this.path[0];
+    if (!next) return null;
+    const dx = next[0] - me[0];
+    const dz = next[2] - me[2];
+    const d = Math.hypot(dx, dz) || 1;
+    return [dx / d, dz / d];
+  }
+
+  private clearPath() {
+    this.path = [];
+    this.pathGoal = null;
   }
 
   private shoot(target: PlayerState, dist: number, selfMoving: boolean) {
@@ -232,6 +263,7 @@ class Bot {
     Object.assign(this.state, { pos: spot, health: PLAYER.maxHealth, yaw: Math.random() * Math.PI * 2 });
     this.alive = true;
     this.wanderTo = randomOpenSpot();
+    this.clearPath();
   }
 }
 

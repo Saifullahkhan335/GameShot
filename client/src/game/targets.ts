@@ -13,7 +13,7 @@ export class Targets {
   private dummies: Dummy[] = [];
   private geometry = new THREE.CapsuleGeometry(PLAYER.radius, PLAYER.height - PLAYER.radius * 2);
 
-  constructor(scene: THREE.Scene, spots: [number, number][]) {
+  constructor(scene: THREE.Scene, spots: readonly (readonly [number, number])[]) {
     for (const [x, z] of spots) {
       const mesh = new THREE.Mesh(
         this.geometry,
