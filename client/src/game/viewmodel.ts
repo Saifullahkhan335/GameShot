@@ -108,7 +108,48 @@ function buildSniper(): Model {
   return { group: g, hip: new THREE.Vector3(0.22, -0.22, -0.45), ads: new THREE.Vector3(0, -0.12, -0.25), muzzle, flash, kick: 0.12 };
 }
 
-const builders: Record<WeaponId, () => Model> = { rifle: buildRifle, pistol: buildPistol, sniper: buildSniper };
+function buildSmg(): Model {
+  const g = new THREE.Group();
+  part(g, metal, [0.065, 0.085, 0.32], [0, 0, -0.06]); // receiver
+  part(g, metal, [0.02, 0.02, 0.2], [0, 0.0, 0.2]); // folding stock rod
+  part(g, polymer, [0.05, 0.07, 0.025], [0, -0.02, 0.3]); // butt pad
+  part(g, metal, [0.04, 0.2, 0.05], [0, -0.14, -0.1], 0.05); // long magazine
+  part(g, polymer, [0.045, 0.1, 0.05], [0, -0.09, 0.05], -0.3); // grip
+  part(g, polymer, [0.06, 0.05, 0.12], [0, -0.04, -0.2]); // handguard
+  part(g, accent, [0.012, 0.028, 0.012], [0, 0.068, -0.2]); // front sight
+  part(g, metal, [0.012, 0.022, 0.02], [-0.015, 0.064, 0.05]); // rear sight, left post
+  part(g, metal, [0.012, 0.022, 0.02], [0.015, 0.064, 0.05]); // rear sight, right post
+  barrel(g, 0.014, 0.12, [0, 0.01, -0.28]);
+  const muzzle = new THREE.Vector3(0, 0.01, -0.34);
+  const flash = muzzleFlash(muzzle, 0.09);
+  g.add(flash);
+  return { group: g, hip: new THREE.Vector3(0.19, -0.18, -0.42), ads: new THREE.Vector3(0, -0.082, -0.32), muzzle, flash, kick: 0.035 };
+}
+
+function buildShotgun(): Model {
+  const g = new THREE.Group();
+  part(g, metal, [0.07, 0.08, 0.3], [0, 0, -0.02]); // receiver
+  part(g, accent, [0.065, 0.1, 0.28], [0, -0.025, 0.3], 0.08); // wooden stock
+  part(g, polymer, [0.045, 0.1, 0.05], [0, -0.08, 0.13], -0.3); // grip
+  barrel(g, 0.022, 0.55, [0, 0.015, -0.42]); // barrel
+  barrel(g, 0.018, 0.42, [0, -0.03, -0.36]); // tube magazine
+  barrel(g, 0.032, 0.16, [0, -0.03, -0.32], accent); // pump
+  part(g, accent, [0.014, 0.014, 0.014], [0, 0.045, -0.68]); // bead sight
+  part(g, metal, [0.012, 0.022, 0.02], [-0.016, 0.052, 0.08]); // rear sight, left post
+  part(g, metal, [0.012, 0.022, 0.02], [0.016, 0.052, 0.08]); // rear sight, right post
+  const muzzle = new THREE.Vector3(0, 0.015, -0.7);
+  const flash = muzzleFlash(muzzle, 0.2);
+  g.add(flash);
+  return { group: g, hip: new THREE.Vector3(0.21, -0.21, -0.44), ads: new THREE.Vector3(0, -0.052, -0.36), muzzle, flash, kick: 0.11 };
+}
+
+const builders: Record<WeaponId, () => Model> = {
+  rifle: buildRifle,
+  pistol: buildPistol,
+  sniper: buildSniper,
+  smg: buildSmg,
+  shotgun: buildShotgun,
+};
 
 export class Viewmodel {
   scene = new THREE.Scene();

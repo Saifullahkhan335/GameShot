@@ -6,10 +6,12 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='none' stroke='%23ffb347' stroke-width='2'/><circle cx='8' cy='8' r='1.5' fill='%23ffb347'/></svg>" />
     <title>Browser FPS</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/menu.css" />
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div id="hud">
+    <div id="hud" class="off">
+      <div id="match"><span id="match-time">5:00</span><span id="match-score">0 K · 0 D</span></div>
       <div id="damage"></div>
       <div id="scope"><div class="reticle"></div></div>
       <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
@@ -23,14 +25,7 @@
         <div id="ammo"><span id="mag">30</span><span id="mag-size">/ 30</span></div>
       </div>
     </div>
-    <div id="overlay">
-      <h1>Browser FPS</h1>
-      <p>Click to play</p>
-      <p class="keys">
-        WASD move · Space jump · Mouse aim · Left click shoot · Right click aim down sights<br />
-        R reload · 1/2/3 or wheel switch weapon · Q last weapon · Esc release
-      </p>
-    </div>
+    <div id="menu"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

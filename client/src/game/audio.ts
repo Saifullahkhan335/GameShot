@@ -14,19 +14,28 @@ const SHOTS: Record<WeaponId, ShotSound> = {
   rifle: { lowpass: 3800, decay: 0.13, thump: 130, gain: 0.55 },
   pistol: { lowpass: 5000, decay: 0.09, thump: 170, gain: 0.5 },
   sniper: { lowpass: 2400, decay: 0.5, thump: 85, gain: 0.85 },
+  smg: { lowpass: 4600, decay: 0.08, thump: 150, gain: 0.45 },
+  shotgun: { lowpass: 2000, decay: 0.32, thump: 70, gain: 0.9 },
 };
 
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private noise!: AudioBuffer;
+  private volume = 0.6;
+
+  /** Master volume, 0..1. */
+  setVolume(v: number) {
+    this.volume = 0.75 * v;
+    if (this.ctx) this.master.gain.value = this.volume;
+  }
 
   /** Must be called from a user gesture (browsers block audio until then). */
   unlock() {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.6;
+      this.master.gain.value = this.volume;
       this.master.connect(this.ctx.destination);
       const len = this.ctx.sampleRate;
       this.noise = this.ctx.createBuffer(1, len, len);

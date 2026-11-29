@@ -1,0 +1,76 @@
+/* In-match UI: objective bar, scoreboard, chat, notices (client/src/game/match.ts) */
+.match.hidden { display: none; }
+.match { --blue: #3fb6e8; --red: #e2483d; }
+.match :is(.score, .who, .chat-mode).blue { color: var(--blue); }
+.match :is(.score, .who, .chat-mode).red { color: var(--red); }
+
+.match-bar { position: absolute; top: 14px; left: 50%; translate: -50% 0; display: flex; align-items: center;
+  gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 420px; text-shadow: var(--shadow); }
+.match-bar .score { min-width: 54px; padding: 4px 10px; border-radius: 6px; background: rgb(0 0 0 / 0.45);
+  font-size: 24px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.match-bar .score.mine { box-shadow: inset 0 -3px currentColor; }
+.match-bar .score:not(.blue):not(.red).mine { color: var(--accent); }
+.match-bar .mid { display: grid; text-align: center; line-height: 1.15; }
+.match-bar .mid b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.match-bar .mid small { font-size: 11px; opacity: 0.75; letter-spacing: 0.06em; text-transform: uppercase; }
+.match-bar .flags { flex-basis: 100%; display: flex; justify-content: center; gap: 8px; }
+.match-bar .flag { position: relative; width: 30px; height: 30px; display: grid; place-content: center; border-radius: 50%;
+  font-weight: 700; background: rgb(0 0 0 / 0.5); border: 2px solid rgb(255 255 255 / 0.7); overflow: hidden; color: #fff; }
+.match-bar .flag::before { content: ""; position: absolute; inset: auto 0 0 0; height: var(--fill); opacity: 0.55; z-index: -1; }
+.match-bar .flag[data-side="blue"]::before { background: var(--blue); }
+.match-bar .flag[data-side="red"]::before { background: var(--red); }
+.match-bar .flag.blue { border-color: var(--blue); color: #fff; }
+.match-bar .flag.red { border-color: var(--red); color: #fff; }
+.match-bar .flag.contested { animation: flag-pulse 0.6s ease-in-out infinite alternate; }
+@keyframes flag-pulse { to { border-color: #fff; scale: 1.12; } }
+
+.match-code { position: absolute; left: 24px; top: 16px; font-size: 12px; opacity: 0.7; text-shadow: var(--shadow); }
+
+.match-notice { position: absolute; top: 30%; left: 50%; translate: -50% 0; font-size: 22px; font-weight: 700;
+  text-shadow: var(--shadow); opacity: 0; transition: opacity 200ms, translate 200ms; }
+.match-notice.show { opacity: 1; translate: -50% -6px; }
+.match-notice.good { color: #7cf29a; }
+.match-notice.bad { color: var(--danger); }
+
+.scoreboard { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: min(720px, 92vw); max-height: 80vh;
+  overflow: auto; padding: 16px 20px; border-radius: 10px; background: rgb(10 14 20 / 0.86); display: none; gap: 14px; }
+.scoreboard.show { display: grid; }
+.scoreboard .board-head { font-size: 13px; opacity: 0.7; letter-spacing: 0.06em; text-transform: uppercase; }
+.scoreboard h3 { font-size: 16px; margin-bottom: 6px; }
+.scoreboard table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.scoreboard th { text-align: left; font-size: 11px; font-weight: 600; opacity: 0.6; padding: 4px 6px; text-transform: uppercase; }
+.scoreboard td { padding: 5px 6px; border-top: 1px solid rgb(255 255 255 / 0.07); }
+.scoreboard th:nth-child(n + 3), .scoreboard td:nth-child(n + 3) { text-align: right; }
+.scoreboard td:first-child { width: 24px; opacity: 0.6; }
+.scoreboard tr.me td { background: rgb(255 179 71 / 0.14); color: var(--accent); }
+.scoreboard .board-team.blue h3 { color: var(--blue); }
+.scoreboard .board-team.red h3 { color: var(--red); }
+
+.chat { position: absolute; left: 24px; bottom: 84px; width: min(420px, 60vw); display: grid; gap: 6px; }
+.chat-log { display: grid; gap: 3px; font-size: 13px; text-shadow: var(--shadow); }
+.chat-log div { padding: 2px 6px; border-radius: 4px; background: rgb(0 0 0 / 0.3); transition: opacity 600ms;
+  overflow-wrap: anywhere; }
+.chat-log div.old { opacity: 0; }
+.match.chatting .chat-log div.old { opacity: 1; }
+.chat-log .system { opacity: 0.75; font-style: italic; }
+.chat-log .who { font-weight: 700; }
+.chat-form { display: none; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; background: rgb(0 0 0 / 0.6);
+  pointer-events: auto; }
+.match.chatting .chat-form { display: flex; }
+.chat-mode { font-size: 12px; font-weight: 700; }
+.chat-form input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--hud); font: inherit;
+  font-size: 14px; }
+
+/* Lobby controls in the main menu card (client/src/game/lobby.ts) */
+#menu .lobby { display: grid; gap: 10px; }
+#menu .lb-desc { margin: -4px 0 0; font-size: 12px; opacity: 0.65; min-height: 2.4em; }
+#menu .lb-create { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; font-size: 13px; }
+#menu .lb-create label { display: flex; align-items: center; gap: 5px; opacity: 0.85; cursor: pointer; }
+#menu .lb-create input { accent-color: var(--accent); }
+#menu .lb-join { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+#menu .lb-join input { text-transform: uppercase; letter-spacing: 0.2em; }
+#menu .lb-join .btn { padding: 0 18px; }
+#menu .btn:disabled { opacity: 0.4; pointer-events: none; }
+#menu .lb-profile { font-size: 12px; opacity: 0.7; text-align: center; }
+#menu .lb-profile:empty { display: none; }
+body.online #match { display: none; }

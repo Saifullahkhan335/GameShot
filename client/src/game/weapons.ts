@@ -9,7 +9,8 @@ import type { Player } from "./player";
 export type WeaponEvent = "fire" | "empty" | "reloadStart" | "reloadEnd" | "switch";
 
 export interface WeaponCallbacks {
-  onFire(def: WeaponDef, dir: THREE.Vector3): void;
+  /** Called once per bullet; `pellet` is its index within the shot (0 = first). */
+  onFire(def: WeaponDef, dir: THREE.Vector3, pellet: number): void;
   onEvent(event: WeaponEvent, def: WeaponDef): void;
 }
 
@@ -20,6 +21,8 @@ const approach = (v: number, target: number, step: number) =>
   v < target ? Math.min(target, v + step) : Math.max(target, v - step);
 
 export class WeaponSystem {
+  /** Weapons the player carries, in slot order (keys 1, 2, …). */
+  loadout: WeaponId[] = [...WEAPON_ORDER];
   current: WeaponId = WEAPON_ORDER[0]!;
   ammo = Object.fromEntries(WEAPON_ORDER.map((id) => [id, WEAPONS[id].magSize])) as Record<WeaponId, number>;
   /** 0 = hip, 1 = fully aimed. */
@@ -75,13 +78,14 @@ export class WeaponSystem {
     this.sinceShot += dt;
 
     // Switching: number keys or mouse wheel
-    WEAPON_ORDER.forEach((id, i) => {
+    const order = this.loadout;
+    order.forEach((id, i) => {
       if (input.pressed(`Digit${i + 1}`)) this.switchTo(id);
     });
-    const slot = WEAPON_ORDER.indexOf(this.current);
-    const n = WEAPON_ORDER.length;
-    if (input.pressed("WheelDown")) this.switchTo(WEAPON_ORDER[(slot + 1) % n]!);
-    if (input.pressed("WheelUp")) this.switchTo(WEAPON_ORDER[(slot - 1 + n) % n]!);
+    const slot = order.indexOf(this.current);
+    const n = order.length;
+    if (input.pressed("WheelDown")) this.switchTo(order[(slot + 1) % n]!);
+    if (input.pressed("WheelUp")) this.switchTo(order[(slot - 1 + n) % n]!);
     if (input.pressed("KeyQ")) this.switchTo(this.previous);
 
     // Reload
@@ -126,6 +130,22 @@ export class WeaponSystem {
     player.syncCamera();
   }
 
+  /** Carry these weapons (slot order). Equips the first one if the current gun isn't in it. */
+  setLoadout(ids: WeaponId[]) {
+    if (ids.length === 0) return;
+    const fresh = ids.filter((id) => !this.loadout.includes(id));
+    this.loadout = [...ids];
+    for (const id of fresh) this.ammo[id] = WEAPONS[id].magSize;
+    if (!ids.includes(this.previous)) this.previous = ids[1] ?? ids[0]!;
+    if (!ids.includes(this.current)) {
+      this.current = ids[0]!;
+      this.reloadLeft = 0;
+      this.drawLeft = WEAPONS[this.current].drawTime;
+      this.ads = 0;
+      this.bloom = 0;
+    }
+  }
+
   /** Reset ammo and state (e.g. on respawn). */
   reset() {
     for (const id of WEAPON_ORDER) this.ammo[id] = WEAPONS[id].magSize;
@@ -139,7 +159,7 @@ export class WeaponSystem {
   private previous: WeaponId = WEAPON_ORDER[1]!;
 
   private switchTo(id: WeaponId) {
-    if (id === this.current) return;
+    if (id === this.current || !this.loadout.includes(id)) return;
     this.previous = this.current;
     this.current = id;
     this.reloadLeft = 0; // switching cancels a reload
@@ -161,12 +181,14 @@ export class WeaponSystem {
     this.cooldown = d.fireInterval;
     this.sinceShot = 0;
 
-    // Random direction inside the spread cone (uniform over the disc)
+    // Random direction inside the spread cone (uniform over the disc), once per pellet
     const spread = this.spread(player);
-    const r = Math.tan(spread * Math.sqrt(Math.random()));
-    const a = Math.random() * Math.PI * 2;
-    const dir = this.tmp.set(Math.cos(a) * r, Math.sin(a) * r, -1).normalize().applyQuaternion(this.camera.quaternion);
-    this.cb.onFire(d, dir.clone());
+    for (let i = 0; i < d.pellets; i++) {
+      const r = Math.tan(spread * Math.sqrt(Math.random()));
+      const a = Math.random() * Math.PI * 2;
+      const dir = this.tmp.set(Math.cos(a) * r, Math.sin(a) * r, -1).normalize().applyQuaternion(this.camera.quaternion);
+      this.cb.onFire(d, dir.clone(), i);
+    }
     this.cb.onEvent("fire", d);
 
     this.bloom = Math.min(d.maxBloom, this.bloom + d.bloomPerShot);

@@ -10,19 +10,28 @@ import {
   segmentHit,
   type PlayerState,
   type ServerMessage,
+  type Team,
   type Vec3,
   type WeaponId,
 } from "@game/shared";
 
-// Server-side enemy bots. They wander the arena, spot human players they can see,
-// keep a fighting distance while strafing, and fire inaccurate bursts.
+// Server-side bots. They wander (or head for the mode's objective), spot enemies they can
+// see, keep a fighting distance while strafing, and fire inaccurate bursts. One `Bots`
+// per room; the room tells them who is an enemy and where to go.
 
 const BOT_WEAPON: WeaponId = "rifle"; // used for tracer/sound on clients
 const EYE = 1.5;
 const CHEST = 1.2;
 
 export interface GameApi {
+  /** Everyone alive in the room, humans and bots. */
+  combatants(): PlayerState[];
+  /** Humans only (bots spawn away from them). */
   humans(): PlayerState[];
+  isEnemy(a: PlayerState, b: PlayerState): boolean;
+  /** Where a bot with nothing to shoot should head (a flag, a dropped tag), or null to wander. */
+  objective(bot: PlayerState): Vec3 | null;
+  spawnFor(state: PlayerState): Vec3;
   /** Whether a human moved noticeably since the last tick (harder to hit). */
   isMoving(id: string): boolean;
   broadcast(msg: ServerMessage): void;
@@ -59,8 +68,12 @@ class Bot {
   private burstLeft = 0;
   private nextShotAt = 0;
 
-  constructor(id: string, name: string, private game: GameApi) {
-    this.state = { id, name, bot: true, pos: randomOpenSpot(), yaw: Math.random() * Math.PI * 2, pitch: 0, health: PLAYER.maxHealth };
+  constructor(id: string, name: string, team: Team, private game: GameApi) {
+    this.state = {
+      id, name, bot: true, team, pos: randomOpenSpot(), yaw: Math.random() * Math.PI * 2, pitch: 0,
+      health: PLAYER.maxHealth, height: PLAYER.height,
+    };
+    this.state.pos = game.spawnFor(this.state);
   }
 
   /** Called when someone damages this bot: it turns on them even if it couldn't see them. */
@@ -92,10 +105,11 @@ class Bot {
     const me = this.state;
     const eye: Vec3 = [me.pos[0], me.pos[1] + EYE, me.pos[2]];
 
-    // --- Perception: nearest human we can see ---
+    // --- Perception: nearest enemy we can see ---
     let visible: PlayerState | null = null;
     let visibleDist = Infinity;
-    for (const h of this.game.humans()) {
+    for (const h of this.game.combatants()) {
+      if (h.id === me.id || !this.game.isEnemy(me, h)) continue;
       const d = dist2d(me.pos, h.pos);
       if (d > BOT.viewRange || d >= visibleDist) continue;
       const dx = h.pos[0] - me.pos[0];
@@ -106,7 +120,7 @@ class Bot {
         h.id === this.provokedBy ||
         d < 4; // always sense someone right next to us
       if (!inView) continue;
-      if (segmentHit(eye, [h.pos[0], h.pos[1] + CHEST, h.pos[2]]) !== null) continue;
+      if (segmentHit(eye, [h.pos[0], h.pos[1] + Math.min(CHEST, h.height - 0.4), h.pos[2]]) !== null) continue;
       visible = h;
       visibleDist = d;
     }
@@ -152,10 +166,15 @@ class Bot {
       mz = az + fx * this.strafeDir * 0.9;
       speed *= 0.8;
     } else {
-      const goal = this.lastSeen ?? this.wanderTo;
-      const dir = dist2d(me.pos, goal) < 1.5 ? null : this.steer(goal, now);
+      const objective = this.lastSeen ? null : this.game.objective(me);
+      const goal = this.lastSeen ?? objective ?? this.wanderTo;
+      const dir = dist2d(me.pos, goal) < (objective ? 0.8 : 1.5) ? null : this.steer(goal, now);
       if (!dir) {
         if (this.lastSeen) this.lastSeen = null;
+        else if (objective) {
+          // Standing on the objective: look around
+          me.yaw += dt * 0.8;
+        }
         else this.wanderTo = randomOpenSpot();
         this.clearPath();
       } else {
@@ -228,7 +247,7 @@ class Bot {
   private shoot(target: PlayerState, dist: number, selfMoving: boolean) {
     const me = this.state;
     const origin: Vec3 = [me.pos[0], me.pos[1] + EYE, me.pos[2]];
-    const chest: Vec3 = [target.pos[0], target.pos[1] + CHEST, target.pos[2]];
+    const chest: Vec3 = [target.pos[0], target.pos[1] + Math.min(CHEST, target.height - 0.4), target.pos[2]];
 
     let chance = BOT.accuracy * Math.max(0.15, 1 - (dist / BOT.viewRange) * 0.85);
     if (this.game.isMoving(target.id)) chance *= 0.65;
@@ -253,13 +272,7 @@ class Bot {
   }
 
   private respawn() {
-    // Spawn away from human players so bots don't pop in next to someone
-    const humans = this.game.humans();
-    let spot = randomOpenSpot();
-    for (let i = 0; i < 20; i++) {
-      if (humans.every((h) => dist2d(h.pos, spot) > 18)) break;
-      spot = randomOpenSpot();
-    }
+    const spot = this.game.spawnFor(this.state);
     Object.assign(this.state, { pos: spot, health: PLAYER.maxHealth, yaw: Math.random() * Math.PI * 2 });
     this.alive = true;
     this.wanderTo = randomOpenSpot();
@@ -269,12 +282,37 @@ class Bot {
 
 export class Bots {
   private bots: Bot[] = [];
+  private names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
+  private nextId = 1;
 
-  constructor(game: GameApi, count: number) {
-    const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
-    for (let i = 0; i < count; i++) {
-      this.bots.push(new Bot(`bot-${i + 1}`, `Bot ${names[i % names.length]}`, game));
-    }
+  constructor(private game: GameApi) {}
+
+  get count() {
+    return this.bots.length;
+  }
+
+  /** Bots on a team (or all, for -1). */
+  countOn(team: Team) {
+    return this.bots.filter((b) => b.state.team === team).length;
+  }
+
+  add(team: Team) {
+    const n = this.nextId++;
+    const bot = new Bot(`bot-${n}`, `Bot ${this.names[(n - 1) % this.names.length]}`, team, this.game);
+    this.bots.push(bot);
+    return bot.state;
+  }
+
+  /** Remove one bot (from `team` if given); returns its id. */
+  remove(team?: Team) {
+    let i = this.bots.length - 1;
+    while (i >= 0 && team !== undefined && this.bots[i]!.state.team !== team) i--;
+    if (i < 0) return null;
+    return this.bots.splice(i, 1)[0]!.state.id;
+  }
+
+  all() {
+    return this.bots.map((b) => b.state);
   }
 
   get alive() {
@@ -283,6 +321,11 @@ export class Bots {
 
   find(id: string) {
     return this.bots.find((b) => b.state.id === id && b.alive);
+  }
+
+  /** Put every bot back on a fresh spawn (new match). */
+  respawnAll() {
+    for (const b of this.bots) b.die(0);
   }
 
   update(dt: number, now: number) {

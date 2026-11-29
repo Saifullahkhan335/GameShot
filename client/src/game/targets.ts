@@ -44,6 +44,6 @@ export class Targets {
   }
 }
 
-/** True if a hit at `pointY` on a capsule centred at `centerY` is in the head zone. */
-export const isHeadshot = (pointY: number, centerY: number) =>
-  pointY - (centerY - PLAYER.height / 2) > PLAYER.height - 0.32;
+/** True if a hit at `pointY` on a capsule centred at `centerY` (and `height` tall: crouching is shorter) is in the head zone. */
+export const isHeadshot = (pointY: number, centerY: number, height: number = PLAYER.height) =>
+  pointY - (centerY - height / 2) > height - 0.32;

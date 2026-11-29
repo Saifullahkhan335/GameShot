@@ -45,11 +45,22 @@ export interface PlayerState {
   yaw: number;
   pitch: number;
   health: number;
+  team: Team;
+  /** Body height (crouching players are shorter). */
+  height: number;
 }
 
 // Client -> server
 export type ClientMessage =
-  | { t: "input"; pos: Vec3; yaw: number; pitch: number }
+  | { t: "hello"; name: string }
+  | { t: "play"; req: PlayRequest }
+  | { t: "leave" }
+  /** In a menu: out of the fight (not shown, can't be hit). Unpausing respawns you. */
+  | { t: "pause"; paused: boolean }
+  /** Movement inputs since the last message, one per fixed tick (`SIM_DT`). */
+  | { t: "input"; inputs: MoveInput[] }
+  | { t: "chat"; text: string; team: boolean }
+  | { t: "ping"; time: number }
   | {
       t: "shoot";
       weapon: WeaponId;
@@ -58,14 +69,34 @@ export type ClientMessage =
       end: Vec3;
       hitId: string | null;
       headshot: boolean;
+      /** Pellet index within one shot (0 = first; shotguns send one message per pellet). */
+      pellet?: number;
     };
 
 // Server -> client
 export type ServerMessage =
-  | { t: "welcome"; id: string }
-  | { t: "snapshot"; players: PlayerState[] }
+  | { t: "welcome"; id: string; profile: Profile }
+  | { t: "joined"; match: MatchInfo; team: Team }
+  | { t: "left" }
+  | { t: "error"; message: string }
+  | {
+      t: "snapshot";
+      players: PlayerState[];
+      /** Last input seq applied for you, and your authoritative movement state after it. */
+      ack: number;
+      you: MoveState | null;
+      match: MatchInfo;
+    }
+  | { t: "scores"; rows: ScoreRow[] }
+  | { t: "matchStart"; match: MatchInfo }
+  | { t: "matchEnd"; summary: MatchSummary }
+  | { t: "chat"; id: string | null; name: string; team: Team; text: string; teamOnly: boolean }
+  /** Short centre-screen notice, e.g. "+50 Kill confirmed" or "Red captured B". */
+  | { t: "event"; text: string; tone: "good" | "bad" | "info" }
+  | { t: "profile"; profile: Profile }
+  | { t: "pong"; time: number }
   | { t: "hit"; shooter: string; target: string; health: number; damage: number; headshot: boolean }
-  | { t: "shot"; id: string; weapon: WeaponId; origin: Vec3; end: Vec3 }
+  | { t: "shot"; id: string; weapon: WeaponId; origin: Vec3; end: Vec3; pellet?: number }
   | {
       t: "kill";
       killer: string;
@@ -79,4 +110,8 @@ export type ServerMessage =
 
 export * from "./weapons";
 export * from "./map";
+export * from "./modes";
+export * from "./movement";
 import type { WeaponId } from "./weapons";
+import type { MatchInfo, MatchSummary, PlayRequest, Profile, ScoreRow, Team } from "./modes";
+import type { MoveInput, MoveState } from "./movement";

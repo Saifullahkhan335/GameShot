@@ -13,6 +13,9 @@ interface Remote {
   yaw: number;
   health: number;
   flash: number;
+  height: number;
+  /** "friend" | "enemy" | "bot": which colour the body has. */
+  look: string;
 }
 
 const BAR_W = 0.8;
@@ -25,6 +28,7 @@ export class RemotePlayers {
   private barGeo = new THREE.PlaneGeometry(BAR_W, 0.08).translate(BAR_W / 2, 0, 0);
   private playerMat = new THREE.MeshStandardMaterial({ color: 0x3d7dd9 });
   private botMat = new THREE.MeshStandardMaterial({ color: 0xc9453b });
+  private friendMat = new THREE.MeshStandardMaterial({ color: 0x3fb6e8 });
   private visorMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, emissive: 0x58e1ff, emissiveIntensity: 0.6 });
   private barBgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
 
@@ -33,6 +37,28 @@ export class RemotePlayers {
   /** Meshes bullets can hit (the bodies carry `userData.playerId`). */
   get meshes() {
     return [...this.remotes.values()].map((r) => r.body);
+  }
+
+  /** Your team (-1 in free-for-all): teammates are drawn light blue and can't be damaged. */
+  selfTeam = -1;
+
+  private lookFor(p: PlayerState) {
+    if (this.selfTeam !== -1) return p.team === this.selfTeam ? "friend" : "enemy";
+    return p.bot ? "bot" : "player";
+  }
+
+  isFriend(id: string) {
+    const r = this.remotes.get(id);
+    return r?.look === "friend";
+  }
+
+  clear() {
+    for (const [id, r] of this.remotes) {
+      this.scene.remove(r.group);
+      (r.body.material as THREE.Material).dispose();
+      (r.barFill.material as THREE.Material).dispose();
+      this.remotes.delete(id);
+    }
   }
 
   applySnapshot(players: PlayerState[], selfId: string | null) {
@@ -46,8 +72,17 @@ export class RemotePlayers {
         this.remotes.set(p.id, r);
       }
       r.target.set(p.pos[0], p.pos[1], p.pos[2]);
+      // Respawned / teleported: jump there instead of gliding across the map
+      if (r.group.position.distanceTo(r.target) > 6) r.group.position.copy(r.target);
       r.yaw = p.yaw;
       r.health = p.health;
+      r.height = p.height ?? PLAYER.height;
+      const look = this.lookFor(p);
+      if (look !== r.look) {
+        r.look = look;
+        const src = look === "friend" ? this.friendMat : look === "enemy" || look === "bot" ? this.botMat : this.playerMat;
+        (r.body.material as THREE.MeshStandardMaterial).color.copy(src.color);
+      }
     }
     for (const [id, r] of this.remotes) {
       if (seen.has(id)) continue;
@@ -69,6 +104,11 @@ export class RemotePlayers {
     for (const r of this.remotes.values()) {
       r.group.position.lerp(r.target, k);
       r.body.rotation.y = r.yaw;
+      // Crouching: squash the capsule from the feet up (the hitbox follows the mesh)
+      const sy = r.height / PLAYER.height;
+      r.body.scale.y += (sy - r.body.scale.y) * k;
+      r.body.position.y = (PLAYER.height * r.body.scale.y) / 2;
+      r.bar.position.y = PLAYER.height * r.body.scale.y + 0.35;
 
       const frac = Math.max(0, r.health / PLAYER.maxHealth);
       r.bar.visible = frac < 1;
@@ -114,6 +154,12 @@ export class RemotePlayers {
     group.add(bar);
 
     this.scene.add(group);
-    return { group, body, bar, barFill, target: new THREE.Vector3(...p.pos), yaw: p.yaw, health: p.health, flash: 0 };
+    const look = this.lookFor(p);
+    if (look === "friend") (body.material as THREE.MeshStandardMaterial).color.copy(this.friendMat.color);
+    else if (look === "enemy") (body.material as THREE.MeshStandardMaterial).color.copy(this.botMat.color);
+    return {
+      group, body, bar, barFill, target: new THREE.Vector3(...p.pos), yaw: p.yaw, health: p.health, flash: 0,
+      height: p.height ?? PLAYER.height, look,
+    };
   }
 }

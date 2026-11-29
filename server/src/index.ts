@@ -1,114 +1,112 @@
 import { randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import {
-  BOT,
-  PLAYER,
+  MODE_ORDER,
   SERVER_PORT,
   TICK_RATE,
-  WEAPONS,
-  isWeaponId,
-  randomOpenSpot,
+  isModeId,
   type ClientMessage,
-  type PlayerState,
+  type ModeId,
+  type PlayRequest,
   type ServerMessage,
-  type Vec3,
-  type WeaponId,
 } from "@game/shared";
-import { Bots, type GameApi } from "./bots";
+import { Room, type Client } from "./room";
+import { createStore } from "./persistence";
 
-// Game server. Human clients report their own position (client-authoritative) and the
-// server relays snapshots, applies damage and runs the enemy bots.
-
-interface Human {
-  ws: WebSocket;
-  state: PlayerState;
-  lastShotAt: number;
-  prevPos: Vec3;
-  moving: boolean;
-}
+// Game server: accepts WebSocket connections, runs the lobby (quick join, private rooms
+// with codes) and ticks every room. Match rules live in room.ts, AI in bots.ts, saved
+// stats behind the StatsStore interface in persistence.ts.
 
 const port = Number(process.env.PORT ?? SERVER_PORT);
-const botCount = Number(process.env.BOTS ?? BOT.count);
+/** `BOTS=0` turns bot fill off for quick-join rooms. */
+const botsDefault = process.env.BOTS !== "0";
 const wss = new WebSocketServer({ port });
-const humans = new Map<WebSocket, Human>();
+const store = createStore();
+const rooms = new Map<string, Room>();
+const sockets = new Map<WebSocket, Client>();
 
-const isVec3 = (v: unknown): v is Vec3 =>
-  Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n));
-const nowSec = () => performance.now() / 1000;
-
-function send(ws: WebSocket, msg: ServerMessage) {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-}
-function broadcast(msg: ServerMessage, except?: WebSocket) {
-  const data = JSON.stringify(msg);
-  for (const ws of humans.keys()) if (ws !== except && ws.readyState === WebSocket.OPEN) ws.send(data);
-}
-/** A spawn spot at least 15 m from every living bot (best effort). */
-function safeSpawn(): Vec3 {
-  let spot = randomOpenSpot();
-  for (let i = 0; i < 30; i++) {
-    if (bots.alive.every((b) => Math.hypot(b.pos[0] - spot[0], b.pos[2] - spot[2]) > 15)) break;
-    spot = randomOpenSpot();
-  }
-  return spot;
-}
-const findHuman = (id: string) => [...humans.values()].find((h) => h.state.id === id);
-
-function damage(attacker: PlayerState, victimId: string, amount: number, weapon: WeaponId, headshot: boolean) {
-  const human = findHuman(victimId);
-  const bot = human ? undefined : bots.find(victimId);
-  const victim = human?.state ?? bot?.state;
-  if (!victim || victim.id === attacker.id) return;
-  if (attacker.bot && victim.bot) return; // bots don't fight each other
-
-  victim.health = Math.max(0, victim.health - amount);
-  broadcast({ t: "hit", shooter: attacker.id, target: victim.id, health: victim.health, damage: amount, headshot });
-  if (bot) bot.hurtBy(attacker, nowSec());
-  if (victim.health > 0) return;
-
-  broadcast({
-    t: "kill",
-    killer: attacker.id,
-    victim: victim.id,
-    killerName: attacker.name,
-    victimName: victim.name,
-    weapon,
-    headshot,
-  });
-  if (bot) {
-    bot.die(nowSec());
-  } else if (human) {
-    victim.health = PLAYER.maxHealth;
-    victim.pos = safeSpawn();
-    human.prevPos = [...victim.pos];
-    send(human.ws, { t: "respawn", id: victim.id, pos: victim.pos });
+// Room codes: 5 letters/digits without look-alikes (no O/0, I/1).
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newCode() {
+  for (;;) {
+    let code = "";
+    for (let i = 0; i < 5; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    if (!rooms.has(code)) return code;
   }
 }
 
-const game: GameApi = {
-  humans: () => [...humans.values()].map((h) => h.state),
-  isMoving: (id) => findHuman(id)?.moving ?? false,
-  broadcast: (msg) => broadcast(msg),
-  damage,
-};
-const bots = new Bots(game, botCount);
+function createRoom(mode: ModeId, isPrivate: boolean, bots: boolean) {
+  const room = new Room(newCode(), mode, isPrivate, bots, store);
+  rooms.set(room.code, room);
+  console.log(`room ${room.code} (${mode}${isPrivate ? ", private" : ""}) created`);
+  return room;
+}
+
+/** Quick play: the fullest public room (of the wanted mode) that has space and isn't between matches. */
+function quickJoin(mode?: ModeId) {
+  const open = [...rooms.values()].filter((r) => !r.isPrivate && r.joinable && (!mode || r.mode === mode));
+  open.sort((a, b) => Number(a.phase === "ended") - Number(b.phase === "ended") || b.humanCount - a.humanCount);
+  return open[0] ?? createRoom(mode ?? MODE_ORDER[Math.floor(Math.random() * 2)]!, false, botsDefault);
+}
+
+function leave(client: Client) {
+  const room = client.room;
+  if (!room) return;
+  room.remove(client);
+  if (room.humanCount === 0) {
+    rooms.delete(room.code);
+    console.log(`room ${room.code} closed`);
+  }
+}
+
+function play(client: Client, req: PlayRequest) {
+  let room: Room | undefined;
+  if (req.kind === "quick") room = quickJoin(isModeId(req.mode) ? req.mode : undefined);
+  else if (req.kind === "create") {
+    if (!isModeId(req.mode)) return client.send({ t: "error", message: "Unknown game mode." });
+    room = createRoom(req.mode, req.private === true, req.bots !== false);
+  } else if (req.kind === "join") {
+    const code = String(req.code ?? "").trim().toUpperCase();
+    room = rooms.get(code);
+    if (!room) return client.send({ t: "error", message: `No room with code ${code || "(empty)"}.` });
+    if (!room.joinable) return client.send({ t: "error", message: "That room is full." });
+  } else return;
+  if (client.room === room) return;
+  leave(client);
+  room.add(client);
+}
+
+const cleanName = (v: unknown) =>
+  typeof v === "string" ? v.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 16) : "";
 
 wss.on("connection", (ws) => {
   const id = randomUUID().slice(0, 8);
-  const state: PlayerState = {
+  let alive = true;
+  const client: Client = {
     id,
     name: `Player ${id.slice(0, 4)}`,
-    bot: false,
-    pos: safeSpawn(),
-    yaw: 0,
-    pitch: 0,
-    health: PLAYER.maxHealth,
+    ping: 0,
+    room: null,
+    send(msg: ServerMessage) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    },
   };
-  const human: Human = { ws, state, lastShotAt: 0, prevPos: [...state.pos], moving: false };
-  humans.set(ws, human);
-  send(ws, { t: "welcome", id });
-  send(ws, { t: "respawn", id, pos: state.pos });
-  console.log(`+ ${id} (${humans.size} online)`);
+  sockets.set(ws, client);
+  void store.getProfile(client.name).then((profile) => client.send({ t: "welcome", id, profile }));
+  console.log(`+ ${id} (${sockets.size} online)`);
+
+  // Measure round-trip time with WebSocket ping frames (used for lag compensation)
+  let pingSent = 0;
+  ws.on("pong", () => {
+    alive = true;
+    client.ping = Math.round(performance.now() - pingSent);
+  });
+  const pinger = setInterval(() => {
+    if (!alive) return ws.terminate();
+    alive = false;
+    pingSent = performance.now();
+    ws.ping();
+  }, 2000);
 
   ws.on("message", (raw) => {
     let msg: ClientMessage;
@@ -117,50 +115,47 @@ wss.on("connection", (ws) => {
     } catch {
       return;
     }
-    if (msg.t === "input") {
-      if (!isVec3(msg.pos)) return;
-      state.pos = msg.pos;
-      state.yaw = msg.yaw;
-      state.pitch = msg.pitch;
-    } else if (msg.t === "shoot") {
-      if (!isWeaponId(msg.weapon) || !isVec3(msg.origin) || !isVec3(msg.end)) return;
-      const def = WEAPONS[msg.weapon];
-      // Fire-rate check, with slack for network jitter.
-      const now = performance.now();
-      if (now - human.lastShotAt < def.fireInterval * 1000 * 0.75) return;
-      human.lastShotAt = now;
-
-      // Let everyone else see the tracer and hear the shot.
-      broadcast({ t: "shot", id, weapon: def.id, origin: msg.origin, end: msg.end }, ws);
-
-      if (typeof msg.hitId === "string") {
-        const headshot = msg.headshot === true;
-        damage(state, msg.hitId, Math.round(def.damage * (headshot ? def.headshotMultiplier : 1)), def.id, headshot);
+    if (!msg || typeof msg !== "object") return;
+    switch (msg.t) {
+      case "hello": {
+        const name = cleanName(msg.name);
+        if (name) client.name = name;
+        void store.getProfile(client.name).then((profile) => client.send({ t: "profile", profile }));
+        break;
       }
+      case "play":
+        if (msg.req && typeof msg.req === "object") play(client, msg.req);
+        break;
+      case "leave":
+        leave(client);
+        client.send({ t: "left" });
+        break;
+      case "ping":
+        client.send({ t: "pong", time: msg.time });
+        break;
+      default:
+        client.room?.onMessage(client, msg);
     }
   });
 
   ws.on("close", () => {
-    humans.delete(ws);
-    console.log(`- ${id} (${humans.size} online)`);
+    clearInterval(pinger);
+    leave(client);
+    sockets.delete(ws);
+    console.log(`- ${id} (${sockets.size} online)`);
   });
 });
 
-let lastTick = nowSec();
+let lastTick = performance.now() / 1000;
 setInterval(() => {
-  const now = nowSec();
+  const now = performance.now() / 1000;
   const dt = Math.min(0.1, now - lastTick);
   lastTick = now;
-
-  for (const h of humans.values()) {
-    const p = h.state.pos;
-    h.moving = Math.hypot(p[0] - h.prevPos[0], p[2] - h.prevPos[2]) > 2 * dt; // > 2 m/s
-    h.prevPos = [...p];
-  }
-  // Bots only think while someone is playing
-  if (humans.size > 0) bots.update(dt, now);
-
-  broadcast({ t: "snapshot", players: [...game.humans(), ...bots.alive] });
+  for (const room of rooms.values()) room.tick(dt);
 }, 1000 / TICK_RATE);
 
-console.log(`Game server listening on ws://localhost:${port} with ${botCount} bots`);
+const shutdown = () => void store.flush().finally(() => process.exit(0));
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+console.log(`Game server listening on ws://localhost:${port}`);

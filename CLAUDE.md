@@ -16,14 +16,47 @@ An original, fast-paced multiplayer first-person shooter that runs in the browse
 - `pnpm typecheck` – type-check all packages
 - `pnpm build` – production build of the client to `client/dist`
 
-## Current architecture (prototype)
-- Client-authoritative: each client simulates its own movement and reports position at 30 Hz;
-  the server relays 20 Hz snapshots. Hit detection is a client raycast; the server applies damage.
-- Remote players are interpolated toward the latest snapshot.
-- Collision is AABB vs. axis-aligned boxes in `client/src/game/world.ts`.
+## Architecture
+- **Movement is server-authoritative with client prediction.** `shared/src/movement.ts` (`stepMovement`, `MOVE`)
+  is a fixed 60 Hz sim (walk/sprint/crouch speeds, accel, friction, Quake-style air strafing, gravity, jump,
+  crouch height, slide boost/friction, step-up, AABB collision vs `MAP_BOXES`). Client (`player.ts`) applies each
+  tick's `MoveInput` locally, batches them to the server at 30 Hz, keeps them until acked. Each snapshot carries
+  `ack` + `you` (server `MoveState`); the client rewinds to it, replays unacked inputs, and blends any error out
+  visually. The server caps inputs at real time (`inputBudget`) so speed hacks don't work. Yaw/pitch come from the client.
+  Change `stepMovement` only in ways both sides run identically (no randomness, no wall-clock time).
+- Controls: auto-sprint when running forward (not aiming/firing); Shift or C crouches, and crouching at sprint speed slides;
+  jumping out of a slide keeps the momentum.
+- **Hits**: the shooter raycasts and claims `hitId`; `Room.validateHit` checks muzzle near the server eye, range, no wall
+  in between (`segmentHit`), and the hit point inside the target in its last `ping + 250 ms` of position history
+  (lag compensation). Head claims must be in the top 0.32 m (+slack) of the body's current height (crouch-aware).
+- Remote players are interpolated toward the latest snapshot; teleports (respawns) snap. Teammates are light blue, enemies red.
+
+## Server (`server/src/`)
+- `index.ts`: WebSocket connections + lobby. `play` requests: quick join (fullest public room of the mode, else a new
+  one), create (private/public, bots on/off) with a 5-letter code, join by code. Ping via WS ping frames.
+- `room.ts`: one match. Members, bots (`Bots` per room, fill to `MATCH.fillTo`, teams kept even), scores, timer,
+  objectives, chat (rate-limited, team chat), spawns (best of N candidates: far from enemies, own half in team
+  modes, near teammates), instant respawn + `MATCH.spawnProtection`. Paused players (`pause` message, i.e. in a menu)
+  are out of the fight; unpausing respawns them. Match end → `matchEnd` summary, `MATCH.intermission` s, next match.
+  `MATCH_TIME=20` env shortens matches for testing.
+- `persistence.ts`: `StatsStore` interface (lifetime profile per name: kills, deaths, wins, matches, headshots).
+  Default `FileStore` writes `server/data/stats.json` (`STATS_FILE`); `STATS=memory` for tests. A cloud DB plugs in
+  by implementing the same interface in `createStore()`.
+- Modes (`shared/src/modes.ts`, `MODES`): FFA, TDM, Kill Confirmed (`KC`: dropped tags, enemy tag confirms = team
+  point, own tag denies), Domination (`DOM`, `DOM_POINTS` A/B/C: capture by standing in the radius, faster with more
+  players, contested if both teams; held flags score every `scoreInterval`). Bots head for flags/tags via `objective()`.
+
+## Client UI
+- `menu.ts` (main/loadout/settings/pause/results screens) + `lobby.ts` (mode picker, Quick play, create room,
+  join by code, offline practice, saved stats) inside the main card.
+- `match.ts`: `MatchHud` (top bar timer/team scores/flags, Tab scoreboard, chat: Enter all / Y team, centre events)
+  and `ObjectiveMarkers` (flag rings/beams/letters, spinning tags). Offline practice keeps the client timer in main.ts.
 
 ## Weapons
 - Stats live in `shared/src/weapons.ts` (`WEAPONS`); the server takes damage and fire rate from there.
+- Five weapons (keys 1-5): rifle, pistol, sniper, SMG, shotgun. `pellets` > 1 fires several rays per shot; each is
+  its own `shoot` message with a `pellet` index (server allows up to `pellets` per fire interval; sound/flash/hitmarker
+  only once per shot). Optional `falloff` scales damage by distance (`falloffAt`, applied on the server).
 - `client/src/game/weapons.ts`: ammo, reload, switching, ADS, spread/bloom, recoil (kicks the real view, then settles back).
 - `viewmodel.ts`: the held gun, drawn in its own scene after the world (depth cleared). Box placeholder models;
   `hip`/`ads` positions per weapon (ADS puts the front sight tip on screen centre).

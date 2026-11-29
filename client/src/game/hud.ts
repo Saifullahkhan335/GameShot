@@ -24,11 +24,34 @@ export class Hud {
   private killfeed = $("#killfeed");
   private status = $("#status");
   private lastWeapon: WeaponId | null = null;
+  private root = $("#hud");
+  private matchTime = $<HTMLSpanElement>("#match-time");
+  private matchScore = $<HTMLSpanElement>("#match-score");
 
   constructor() {
-    this.slots.innerHTML = WEAPON_ORDER.map(
-      (id, i) => `<span data-id="${id}"><b>${i + 1}</b>${WEAPONS[id].name}</span>`,
-    ).join("");
+    this.setLoadout(WEAPON_ORDER);
+  }
+
+  /** Weapon slots shown bottom right (keys 1, 2, …). */
+  setLoadout(ids: WeaponId[]) {
+    this.slots.innerHTML = ids
+      .map((id, i) => `<span data-id="${id}"><b>${i + 1}</b>${WEAPONS[id].name}</span>`)
+      .join("");
+    this.lastWeapon = null; // re-highlight the active slot next update
+  }
+
+  setVisible(visible: boolean) {
+    this.root.classList.toggle("off", !visible);
+  }
+
+  /** Match strip: seconds left (null = no time limit) and the player's kills/deaths. */
+  setMatch(timeLeft: number | null, kills: number, deaths: number) {
+    const s = timeLeft === null ? -1 : Math.max(0, Math.ceil(timeLeft));
+    const text = s < 0 ? "∞" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (this.matchTime.textContent !== text) this.matchTime.textContent = text;
+    this.matchTime.classList.toggle("low", s >= 0 && s <= 10);
+    const score = `${kills} K · ${deaths} D`;
+    if (this.matchScore.textContent !== score) this.matchScore.textContent = score;
   }
 
   update(state: {

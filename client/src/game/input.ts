@@ -8,10 +8,12 @@ export class Input {
   private presses = new Set<string>();
   private mouse = { x: 0, y: 0 };
   locked = false;
+  /** While true (e.g. typing in chat) game keys and buttons read as released. */
+  blocked = false;
 
   constructor(private canvas: HTMLCanvasElement, onLockChange: (locked: boolean) => void) {
     addEventListener("keydown", (e) => {
-      if (!this.locked) return;
+      if (!this.locked || this.blocked) return;
       if (!e.repeat) this.presses.add(e.code);
       this.keys.add(e.code);
     });
@@ -38,21 +40,28 @@ export class Input {
     );
     document.addEventListener("pointerlockchange", () => {
       this.locked = document.pointerLockElement === this.canvas;
-      if (!this.locked) this.releaseAll();
+      // Either way, start clean: the click that grabbed the pointer must not fire the gun
+      this.releaseAll();
       onLockChange(this.locked);
     });
   }
 
-  lock() {
-    this.canvas.requestPointerLock();
+  /** Rejects if the browser refuses (e.g. Chrome right after Esc, or without a click). */
+  lock(): Promise<void> {
+    try {
+      const result = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      return Promise.resolve(result);
+    } catch (e) {
+      return Promise.reject(e);
+    }
   }
 
   key(code: string) {
-    return this.locked && this.keys.has(code);
+    return this.locked && !this.blocked && this.keys.has(code);
   }
 
   button(n: number) {
-    return this.locked && this.buttons.has(n);
+    return this.locked && !this.blocked && this.buttons.has(n);
   }
 
   pressed(code: string) {
@@ -69,7 +78,7 @@ export class Input {
     this.presses.clear();
   }
 
-  private releaseAll() {
+  releaseAll() {
     this.keys.clear();
     this.buttons.clear();
     this.presses.clear();

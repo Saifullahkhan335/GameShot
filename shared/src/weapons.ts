@@ -1,7 +1,7 @@
 // Weapon stats shared by client (feel, ammo, spread) and server (damage, fire-rate checks).
 // Angles are radians, times are seconds.
 
-export type WeaponId = "rifle" | "pistol" | "sniper";
+export type WeaponId = "rifle" | "pistol" | "sniper" | "smg" | "shotgun";
 
 export interface WeaponDef {
   id: WeaponId;
@@ -17,6 +17,10 @@ export interface WeaponDef {
   /** Time to raise the weapon after switching. */
   drawTime: number;
   range: number;
+  /** Bullets per shot (shotguns fire several pellets, each doing `damage`). */
+  pellets: number;
+  /** Damage scales from 1 at `start` metres down to `min` at `end` metres. */
+  falloff?: { start: number; end: number; min: number };
 
   // Accuracy: half-angle of the random cone a bullet leaves in.
   hipSpread: number;
@@ -55,6 +59,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reloadTime: 1.9,
     drawTime: 0.45,
     range: 200,
+    pellets: 1,
     hipSpread: 0.022,
     adsSpread: 0.003,
     moveSpread: 0.025,
@@ -80,6 +85,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reloadTime: 1.25,
     drawTime: 0.3,
     range: 120,
+    pellets: 1,
     hipSpread: 0.012,
     adsSpread: 0.003,
     moveSpread: 0.015,
@@ -105,6 +111,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reloadTime: 2.6,
     drawTime: 0.6,
     range: 400,
+    pellets: 1,
     hipSpread: 0.08,
     adsSpread: 0,
     moveSpread: 0.06,
@@ -119,10 +126,72 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     adsMoveSpeed: 0.45,
     scoped: true,
   },
+  smg: {
+    id: "smg",
+    name: "SMG",
+    damage: 17,
+    headshotMultiplier: 1.4,
+    fireInterval: 0.067,
+    auto: true,
+    magSize: 32,
+    reloadTime: 1.6,
+    drawTime: 0.35,
+    range: 140,
+    pellets: 1,
+    falloff: { start: 14, end: 40, min: 0.6 },
+    hipSpread: 0.026,
+    adsSpread: 0.009,
+    moveSpread: 0.01,
+    airSpread: 0.04,
+    bloomPerShot: 0.003,
+    maxBloom: 0.028,
+    recoilPitch: 0.007,
+    recoilYaw: 0.006,
+    recoilRecovery: 0.3,
+    adsFov: 62,
+    adsTime: 0.13,
+    adsMoveSpeed: 0.8,
+    scoped: false,
+  },
+  shotgun: {
+    id: "shotgun",
+    name: "Shotgun",
+    damage: 13,
+    headshotMultiplier: 1.3,
+    fireInterval: 0.8,
+    auto: false,
+    magSize: 6,
+    reloadTime: 2.2,
+    drawTime: 0.45,
+    range: 60,
+    pellets: 8,
+    falloff: { start: 7, end: 25, min: 0.2 },
+    hipSpread: 0.075,
+    adsSpread: 0.055,
+    moveSpread: 0.01,
+    airSpread: 0.02,
+    bloomPerShot: 0,
+    maxBloom: 0,
+    recoilPitch: 0.05,
+    recoilYaw: 0.012,
+    recoilRecovery: 0.2,
+    adsFov: 65,
+    adsTime: 0.16,
+    adsMoveSpeed: 0.7,
+    scoped: false,
+  },
 };
 
-/** Slot order: key 1, 2, 3. */
-export const WEAPON_ORDER: WeaponId[] = ["rifle", "pistol", "sniper"];
+/** Slot order: keys 1-5. */
+export const WEAPON_ORDER: WeaponId[] = ["rifle", "pistol", "sniper", "smg", "shotgun"];
+
+/** Damage multiplier for a hit `dist` metres away. */
+export function falloffAt(def: WeaponDef, dist: number) {
+  const f = def.falloff;
+  if (!f || dist <= f.start) return 1;
+  if (dist >= f.end) return f.min;
+  return 1 - ((dist - f.start) / (f.end - f.start)) * (1 - f.min);
+}
 
 export const isWeaponId = (v: unknown): v is WeaponId =>
   typeof v === "string" && Object.hasOwn(WEAPONS, v);
