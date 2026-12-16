@@ -1,4 +1,4 @@
-# Browser FPS
+# GameShot
 
 Multiplayer browser first-person shooter prototype (Three.js + WebSockets).
 
